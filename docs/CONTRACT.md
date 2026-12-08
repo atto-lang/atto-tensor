@@ -1,3 +1,7 @@
+# Current-main reconciliation notice
+
+The following historical P0 proposal is retained for design context; current main uses module-qualified borrowed tensor APIs and checked arithmetic, newer guest fixtures and strict watchdog runners. The historical source signatures below are not normative. Actual guest qualification remains mandatory.
+
 # oreslang-tensor: proposed integration contract v1
 
 **Status: CONTRACT_ONLY_NOT_GUEST_EXECUTED.** The versioned machine-readable acceptance contract is [`integration/contract.v1.json`](../integration/contract.v1.json). This is an interface target, not a working implementation.
