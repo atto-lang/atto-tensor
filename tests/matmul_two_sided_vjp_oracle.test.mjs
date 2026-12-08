@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-const source=readFileSync(new URL("../src/matmul_vjp.ores",import.meta.url),"utf8");
+const source=readFileSync(new URL("../src/matmul_both_vjp.ores",import.meta.url),"utf8");
 function validate(A,B,G,m,k,n) {
   if(![m,k,n].every(x=>Number.isSafeInteger(x)&&x>=0))throw Error("SHAPE");
   if(A.length!==m*k||B.length!==k*n||G.length!==m*n)throw Error("SHAPE");
@@ -105,4 +105,15 @@ test("seeded rank-2 adjoints pass across empty and repeated shapes",()=>{
     assert(Math.abs(left-right)<1e-8);
     assert(Math.abs(leftOther-rightOther)<1e-8);
   }
+});
+
+test("empty guard follows alias, capacity and descriptor admission and is conjunctive",()=>{
+ const guard=source.indexOf("if output_left.size == 0 &&");
+ assert(guard>source.indexOf("output_left is output_right"));
+ assert(guard>source.indexOf("scratch_left.size != output_left.size"));
+ assert(guard>source.indexOf("TensorOps.checked_numel(rt borrow right.shape"));
+ assert(guard<source.indexOf("// Compute dX"));
+ assert.match(source.slice(guard,source.indexOf("// Compute dX")),/output_right\.size == 0; do/);
+ const a=bothVjp([4,5],[],[],1,2,0,[93,94],[]);assert.deepEqual(a.dx,[0,0]);assert.deepEqual(a.dw,[]);
+ const b=bothVjp([],[4,5],[],0,2,1,[],[93,94]);assert.deepEqual(b.dx,[]);assert.deepEqual(b.dw,[0,0]);
 });

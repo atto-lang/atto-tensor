@@ -1,0 +1,3 @@
+# Dual VJP reconciliation
+
+Original #7 adds rank-2 dX and dW with alias/shape/finite checks, staged scratch, both-or-neither publication, a native smoke target and independent numerical oracle. Reconciled P0 068ec808e5967eaf00f1d123bb314c0d1341a3f5 already contains module MatmulBothVjp, its newer borrowed fixture, watchdog runner and both-empty guard. Keep these current source implementations rather than restoring obsolete unqualified signatures. Preserve the independent oracle (retarget source introspection to matmul_both_vjp.ores) and exact-head host workflow. This is source integration, not proven native equivalence or permission to merge. Private export hold and guest qualification remain.
