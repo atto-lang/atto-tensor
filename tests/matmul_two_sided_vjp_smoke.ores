@@ -74,6 +74,34 @@ pub routine main(): void {
     rt mut borrow empty_left_scratch, rt mut borrow empty_right_scratch, rt mut borrow empty_dx, rt mut borrow empty_dw
   ).is_ok());
 
+  // One empty adjoint is not a license to skip the nonempty output.
+  val TensorF64 no_rows = new TensorF64(arr[0, 2], arr[]);
+  val TensorF64 nonempty_right = new TensorF64(arr[2, 1], arr[4.0, 5.0]);
+  val TensorF64 no_rows_dy = new TensorF64(arr[0, 1], arr[]);
+  val List<float> no_rows_scratch = arr[];
+  val List<float> no_rows_dx = arr[];
+  val List<float> nonempty_right_scratch = arr[91.0, 92.0];
+  val List<float> nonempty_dw = arr[93.0, 94.0];
+  Assert.true_throws(MatmulBothVjp.matmul_both_vjp_f64_checked_into(
+    rt borrow no_rows, rt borrow nonempty_right, rt borrow no_rows_dy,
+    rt mut borrow no_rows_scratch, rt mut borrow nonempty_right_scratch, rt mut borrow no_rows_dx, rt mut borrow nonempty_dw
+  ).is_ok());
+  Assert.equal_throws(nonempty_dw[0], 0.0);
+  Assert.equal_throws(nonempty_dw[1], 0.0);
+  val TensorF64 nonempty_left = new TensorF64(arr[1, 2], arr[4.0, 5.0]);
+  val TensorF64 no_cols = new TensorF64(arr[2, 0], arr[]);
+  val TensorF64 no_cols_dy = new TensorF64(arr[1, 0], arr[]);
+  val List<float> nonempty_left_scratch = arr[91.0, 92.0];
+  val List<float> nonempty_dx = arr[93.0, 94.0];
+  val List<float> no_cols_scratch = arr[];
+  val List<float> no_cols_dw = arr[];
+  Assert.true_throws(MatmulBothVjp.matmul_both_vjp_f64_checked_into(
+    rt borrow nonempty_left, rt borrow no_cols, rt borrow no_cols_dy,
+    rt mut borrow nonempty_left_scratch, rt mut borrow no_cols_scratch, rt mut borrow nonempty_dx, rt mut borrow no_cols_dw
+  ).is_ok());
+  Assert.equal_throws(nonempty_dx[0], 0.0);
+  Assert.equal_throws(nonempty_dx[1], 0.0);
+
   // Typed alias-prohibition cases belong in negative compiler fixtures;
   // this positive runtime example must not fail to type-check intentionally.
   stdio.println("ORES_MATMUL_TWO_SIDED_VJP_PASS");
