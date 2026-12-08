@@ -1,3 +1,31 @@
+# Current-main reconciliation notice
+
+The following historical P0 proposal is retained for design context; current main uses module-qualified borrowed tensor APIs and checked arithmetic, newer guest fixtures and strict watchdog runners. The historical source signatures below are not normative. Actual guest qualification remains mandatory.
+
+# oreslang-tensor: proposed integration contract v1
+
+**Status: CONTRACT_ONLY_NOT_GUEST_EXECUTED.** The versioned machine-readable acceptance contract is [`integration/contract.v1.json`](../integration/contract.v1.json). This is an interface target, not a working implementation.
+
+## Required integration
+
+- Scope: tensor shape/strides, immutable row-major scalar kernels, caller-owned outputs
+- Expected upstreams: common-source + Java/LLVM + target-profiles
+- Independent numeric fixture IDs: tensor/shape/v1, tensor/add/v1, tensor/matmul/v1
+- Guest negative evidence must include type/shape mismatch, numeric overflow, unsupported host/device, and ownership/alias violations when applicable.
+- Hosted JavaScript/Python numeric oracles are independent *reference data*, never compiler/runtime parity evidence. Host-only [funded Actions #39093380746](https://github.com/scintilla-run-test/gleam-runner-conformance/actions/runs/39093380746) passed 26/26 synthetic/reference tests, but executed **no Oreslang**.
+- Any actual Oreslang compiler guest pass must be bound to the immutable compiler SHA, exact source unit IDs, toolchain/target, fixture blob digests, stdout/output and negative test oracle, and actual runner steps.
+- Source exposure incident [platform-conformance #22](https://github.com/ores-truffle-oreslang/oreslang-platform-conformance/issues/22) remains open. No cross-organization export of private Git source is authorized by this contract.
+
+## Next implementation
+
+Author actual Oreslang tensor descriptor and kernels; compile, run, prove alias/overflow/shape failures.
+
+Run `npm test` to validate contract metadata (not Oreslang compilation). No attempt should mark this integration complete based only on a matching contract ID.
+
+---
+
+## Draft source implementation notes (not guest-qualified)
+
 # Tensor P0 contract (proposal, not yet proven compiler parity)
 
 ## Current supported reference operations
@@ -73,13 +101,3 @@ The independent host oracle now has **8/8** passing isolated checks (exact test 
 New `scripts/verify-matmul-vjp-guest.sh` requires an independently clean Git checkout at `ORESLANG_TENSOR_EXPECTED_SHA`, a real absolute executable with a matching `ORESLANG_RUNNER_SHA256`, tracked imported source files, and exact guest stdout `ORES_TENSOR_MATMUL_DUAL_VJP_PASS`. Three isolated host-only gate checks passed. The executable hash alone does not bind dynamically loaded libraries/JARs, JDK/native runtime artifacts or flags; native build receipts must cover those separately.
 
 The independent **source-free** funded [Actions run #39155779350](https://github.com/sagitta-stack/sagitta-infra/actions/runs/39155779350) passed 40/40 aggregate host tests at exact carrier SHA `aa026e01b9479694906817b570f250edb09bd550`, including a source-free asymmetric overflow oracle. Logs explicitly confirm `PRIVATE_ORESLANG_SOURCE=NOT_TRANSFERRED`, `ORESLANG_GUEST_EXECUTION=NOT_EXECUTED`, and `EXACT_SOURCE_TREE=NOT_MIRRORED`. Source-org CI continues failing before usable steps, and security incidents #22/#77 preclude new cross-org private-source mirrors absent independent authorization.
-
-## P1 checked two-sided matmul VJP (stacked draft)
-
-`src/matmul_vjp.ores` adds pure-Oreslang `matmul_both_vjp_f64_checked_into(X[M,K], W[K,N], dY[M,N], left_scratch, right_scratch, dX_out, dW_out)`, computing `dX = dY @ transpose(W)` and `dW = transpose(X) @ dY` for rank-2 CPU tensors, including valid empty shapes.
-
-The kernel checks all tensor descriptors, shape products, finite source values, expected rank/inner dimensions, output capacities and explicit `List<float>` identity-disjointness before arithmetic. Both gradients are calculated in independent caller-owned scratch buffers with finite product and reduction checks **before either public output is written**. If right-side accumulation overflows after left-side scratch succeeds, both public outputs remain unchanged; scratch may change. This provides logical input/arithmetic-error preservation, NOT crash-atomic dual-buffer publication under process termination or unsafe concurrent memory writes.
-
-The API does not provide a general transpose view, matmul engine, GPU kernel, optimizer update, frozen `TensorF64` storage or actor-state lock. A production actor must pin immutable parameter-version leases with the sole `state {}` and short `using`/`handle_state` RW loans, and run the entire matmul/VJP operation **outside** those loans. No actor-state loan may be sent in a message or kept across suspension.
-
-Native `tests/matmul_two_sided_vjp_smoke.ores` is added to `scripts/test.sh` whenever a real `ORESLANG_BIN` is set. Host-only `tests/matmul_two_sided_vjp_oracle.test.mjs` checks rectangular gradients against central finite differences, seeded bilinear adjoints, zero extents, mismatched shapes and overflow preserving output. Real Java/LLVM guest execution and backend sanitizer evidence remain required and NOT_VERIFIED. Cross-org private compiler tree mirroring is paused under security issues #22 and #77.

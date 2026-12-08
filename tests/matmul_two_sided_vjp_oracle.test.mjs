@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-const source=readFileSync(new URL("../src/matmul_vjp.ores",import.meta.url),"utf8");
+const source=readFileSync(new URL("../src/matmul_both_vjp.ores",import.meta.url),"utf8");
 function validate(A,B,G,m,k,n) {
   if(![m,k,n].every(x=>Number.isSafeInteger(x)&&x>=0))throw Error("SHAPE");
   if(A.length!==m*k||B.length!==k*n||G.length!==m*n)throw Error("SHAPE");
