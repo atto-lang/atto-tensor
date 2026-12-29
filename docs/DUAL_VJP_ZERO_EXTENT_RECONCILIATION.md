@@ -1,0 +1,3 @@
+# Zero-extent dual VJP reconciliation
+
+Reconcile #10 onto #7 4703ace35a4a747e0b4cd1e31ae44db7f6ede932. Current MatmulBothVjp already has the both-empty guard after shape and alias checks and a huge logical zero-extent guest fixture. Retain canonical module and borrowed APIs. Add both asymmetric empty-adjoint guest regressions and source/host oracle checks. Do not transplant an intentionally ill-typed projected alias invocation into a positive guest; the inherited projected_alias_reject fixture is the generic compile-time rejection gate. Dedicated Conv1D and dual VJP actual guest execution still pending; no native success implied.
