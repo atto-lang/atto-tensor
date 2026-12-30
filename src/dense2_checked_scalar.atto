@@ -1,0 +1,24 @@
+// Portable bounded dense-rank-2 layout arithmetic, not a tensor allocator.
+// This scalar admission slice caps physical storage at signed 32-bit bytes.
+// -1 is an INTERNAL rejection sentinel; it must never become an address.
+fnc dense2_count(int rows, int cols, int length): int {
+    if rows < 0 || cols < 0 || length < 0 then return -1; fi
+    if rows > 2147483647 || cols > 2147483647 || length > 2147483647 then return -1; fi
+    // Each extent is at most i32::MAX, so even a rejected product fits i64.
+    val int product = rows * cols;
+    if product neq length then return -1; fi
+    return product;
+}
+pub fnc dense2_index(int rows, int cols, int length, int row, int col): int {
+    if dense2_count(rows, cols, length) < 0 then return -1; fi
+    if row < 0 || col < 0 || row >= rows || col >= cols then return -1; fi
+    return row * cols + col;
+}
+pub fnc dense2_byte_offset(int rows, int cols, int length, int width, int capacity, int row, int col): int {
+    if width neq 1 && width neq 2 && width neq 4 && width neq 8 then return -1; fi
+    if capacity < 0 || capacity > 2147483647 then return -1; fi
+    val int index = dense2_index(rows, cols, length, row, col);
+    if index < 0 then return -1; fi
+    if length * width neq capacity then return -1; fi
+    return index * width;
+}
