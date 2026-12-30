@@ -36,3 +36,22 @@ pub fnc view2_read_index(int length, int origin, int rows, int cols, int rs, int
     if origin + dr + dc < 0 || origin + dr + dc >= length then return -1; fi
     return origin + row * rs + col * cs;
 }
+
+// Conservative eligibility for an individual write view. This checks only
+// self-overlap. The caller must independently hold an exclusive owner loan.
+// Require disjoint row spans or disjoint column spans. Some interleavings
+// are safe but intentionally rejected. Singleton axes need no stride.
+pub fnc view2_nonoverlap_index(int length, int origin, int rows, int cols, int rs, int cs, int row, int col): int {
+    val int index = view2_read_index(length, origin, rows, cols, rs, cs, row, col);
+    if index < 0 then return -1; fi
+    if rows > 1 && rs eq 0 then return -1; fi
+    if cols > 1 && cs eq 0 then return -1; fi
+    if rows eq 1 || cols eq 1 then return index; fi
+    val int dr = (rows - 1) * rs;
+    val int dc = (cols - 1) * cs;
+    if rs > dc && rs > -dc then return index; fi
+    if rs < dc && rs < -dc then return index; fi
+    if cs > dr && cs > -dr then return index; fi
+    if cs < dr && cs < -dr then return index; fi
+    return -1;
+}
