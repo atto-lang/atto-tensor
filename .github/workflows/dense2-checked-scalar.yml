@@ -1,10 +1,10 @@
 name: Exact-head bounded dense rank-2 layout guest matrix
 on:
   pull_request:
-    paths: ['src/tensor_layout.atto','src/dense2_checked_scalar.atto','tests/dense2-guest.mjs','proofs/dense2_checked_scalar.smt2','.github/workflows/dense2-checked-scalar.yml']
+    paths: ['proofs/view2_read.smt2','src/tensor_layout.atto','src/dense2_checked_scalar.atto','tests/dense2-guest.mjs','proofs/dense2_checked_scalar.smt2','.github/workflows/dense2-checked-scalar.yml']
   push:
     branches: [main]
-    paths: ['src/tensor_layout.atto','src/dense2_checked_scalar.atto','tests/dense2-guest.mjs','proofs/dense2_checked_scalar.smt2','.github/workflows/dense2-checked-scalar.yml']
+    paths: ['proofs/view2_read.smt2','src/tensor_layout.atto','src/dense2_checked_scalar.atto','tests/dense2-guest.mjs','proofs/dense2_checked_scalar.smt2','.github/workflows/dense2-checked-scalar.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -95,3 +95,6 @@ jobs:
           actual="$(z3 -smt2 proofs/dense2_checked_scalar.smt2)"
           printf '%s\n' "$actual"
           test "$actual" = "$(printf 'unsat\nunsat\nsat')"
+          view="$(z3 -smt2 proofs/view2_read.smt2)"
+          printf '%s\n' "$view"
+          test "$view" = "$(printf 'unsat\nsat\nunsat\nsat')"
