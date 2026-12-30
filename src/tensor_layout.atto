@@ -1,0 +1,38 @@
+// Physical limit in bytes. Empty shapes still validate every axis and width.
+// Internal -1 means rejection and must never be used as a size or an address.
+pub fnc dense3_bytes(int planes, int rows, int cols, int width): int {
+    if width neq 1 && width neq 2 && width neq 4 && width neq 8 then return -1; fi
+    if planes < 0 || rows < 0 || cols < 0 then return -1; fi
+    if planes > 2147483647 || rows > 2147483647 || cols > 2147483647 then return -1; fi
+    if planes eq 0 || rows eq 0 || cols eq 0 then return 0; fi
+    val int area = rows * cols;
+    if area > 2147483647 then return -1; fi
+    val int count = planes * area;
+    if count > 2147483647 then return -1; fi
+    if count * width > 2147483647 then return -1; fi
+    return count * width;
+}
+
+pub fnc dense3_offset(int planes, int rows, int cols, int width, int capacity, int plane, int row, int col): int {
+    val int size = dense3_bytes(planes, rows, cols, width);
+    if size <= 0 || size neq capacity then return -1; fi
+    if plane < 0 || plane >= planes || row < 0 || row >= rows || col < 0 || col >= cols then return -1; fi
+    return ((plane * rows + row) * cols + col) * width;
+}
+
+// Read-only view. Units are elements. Zero strides allow broadcasting.
+// Validate the entire rectangle even when only its origin is requested.
+// The extrema of an affine map on a rectangle occur at its corners.
+// 2 * (2^31-1)^2 + (2^31-1) fits signed i64, including rejected corners.
+pub fnc view2_read_index(int length, int origin, int rows, int cols, int rs, int cs, int row, int col): int {
+    if length <= 0 || length > 2147483647 || origin < 0 || origin >= length then return -1; fi
+    if rows <= 0 || cols <= 0 || rows > 2147483647 || cols > 2147483647 then return -1; fi
+    if rs < -2147483647 || rs > 2147483647 || cs < -2147483647 || cs > 2147483647 then return -1; fi
+    if row < 0 || row >= rows || col < 0 || col >= cols then return -1; fi
+    val int dr = (rows - 1) * rs;
+    val int dc = (cols - 1) * cs;
+    if origin + dr < 0 || origin + dr >= length then return -1; fi
+    if origin + dc < 0 || origin + dc >= length then return -1; fi
+    if origin + dr + dc < 0 || origin + dr + dc >= length then return -1; fi
+    return origin + row * rs + col * cs;
+}

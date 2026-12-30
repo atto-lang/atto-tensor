@@ -35,6 +35,7 @@ async function execute(s,want){
  }
 }
 const source=readFileSync(new URL('../src/dense2_checked_scalar.atto',import.meta.url),'utf8');
+const layout=readFileSync(new URL('../src/tensor_layout.atto',import.meta.url),'utf8');
 const cap=2147483647n;
 function expected(rows,cols,length,row,col){
  if(rows<0n||cols<0n||length<0n||rows>cap||cols>cap||length>cap||rows*cols!==length||row<0n||col<0n||row>=rows||col>=cols)return -1n;
@@ -73,7 +74,38 @@ for(const args of [
  [2n,3n,5n,8n,40n,1n,2n]
 ])bytes(...args);
 function fixture(code,entries){return code+'\npub fnc main(): int {\n'+entries.map(([expr,want])=>'if '+expr+' neq '+want+' then return 7; fi').join('\n')+'\nreturn 42;\n}\n'}
+const layouts=[];
+function add(name,args,want){layouts.push([name+'('+args.join(', ')+')',BigInt(want)])}
+for(const a of [0n,1n,2n,3n,cap,cap+1n,-1n])for(const b of [0n,2n,cap])
+for(const c of [0n,3n,cap])for(const w of [1n,2n,3n,4n,8n]){
+ const size=a*b*c*w;
+ const valid=a>=0n&&a<=cap&&w!==3n&&size<=cap;
+ add('dense3_bytes',[a,b,c,w],valid?size:-1n);
+}
+for(let p=-1;p<=2;p++)for(let r=-1;r<=3;r++)for(let c=-1;c<=4;c++){
+ const i=Array.from({length:24},(_,n)=>[Math.floor(n/12),Math.floor(n/4)%3,n%4].join()).indexOf([p,r,c].join());
+ add('dense3_offset',[2,3,4,8,192,p,r,c],i<0?-1:i*8);
+}
+for(const capacity of [-1,0,191,193])add('dense3_offset',[2,3,4,8,capacity,0,0,0],-1);
+// Enumerate all addresses instead of repeating the guest's corner test.
+for(const rs of [-4,-1,0,1,3,4])for(const cs of [-2,-1,0,1,2])for(const base of [0,4,8]){
+ const cells=Array.from({length:6},(_,i)=>base+Math.floor(i/3)*rs+(i%3)*cs);
+ const ok=cells.every(x=>x>=0&&x<9);
+ for(let i=0;i<6;i++)add('view2_read_index',[9,base,2,3,rs,cs,Math.floor(i/3),i%3],ok?cells[i]:-1);
+}
+for(const args of [[9,0,0,2,1,1,0,0],[9,0,2,2,1,1,0,2],[9,0,2,2,1,1,-1,0],
+ [9,0,cap,cap,cap,cap,0,0],[9,0,1,1,-9223372036854775808n,1,0,0],
+ [9,0,1,1,1,9223372036854775807n,0,0]])add('view2_read_index',args,-1);
 try{
+ for(let i=0;i<layouts.length;i+=48)await execute(fixture(layout,layouts.slice(i,i+48)),42);
+ for(const [before,after,expr,want] of [
+  ['origin + dr + dc >= length','origin + dr + dc > length','view2_read_index(4,0,2,2,2,2,0,0)',-1n],
+  ['plane * rows','plane * cols','dense3_offset(2,3,4,8,192,1,1,1)',136n],
+  ['count * width >','count + width >','dense3_bytes(1,1,268435456,8)',-1n]
+ ]){
+   const changed=layout.replace(before,after);assert.notEqual(changed,layout);
+   await execute(fixture(changed,[[expr,want]]),7);
+ }
  for(let i=0;i<cases.length;i+=80)await execute(fixture(source,cases.slice(i,i+80)),42);
  // Mutate coordinate guard: a row crossing would be mistaken for an adjacent row.
  const mutant=source.replace('col >= cols','col > cols');assert.notEqual(mutant,source);
@@ -82,5 +114,5 @@ try{
  const wrongCapacity=source.replace('if length * width neq capacity then return -1; fi','');
  assert.notEqual(wrongCapacity,source);
  await execute(fixture(wrongCapacity,[['dense2_byte_offset(2, 3, 6, 8, 7, 1, 2)',-1n]]),7);
- console.log('ATTO_DENSE2_LAYOUT_PASS mode='+mode+' checks='+cases.length+' executions='+executions+' mutants=3');
+ console.log('ATTO_DENSE2_LAYOUT_PASS mode='+mode+' checks='+(cases.length+layouts.length)+' executions='+executions+' mutants=6');
 }finally{rmSync(work,{recursive:true,force:true});}
