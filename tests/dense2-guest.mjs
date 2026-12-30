@@ -91,14 +91,27 @@ for(const capacity of [-1,0,191,193])add('dense3_offset',[2,3,4,8,capacity,0,0,0
 for(const rs of [-4,-1,0,1,3,4])for(const cs of [-2,-1,0,1,2])for(const base of [0,4,8]){
  const cells=Array.from({length:6},(_,i)=>base+Math.floor(i/3)*rs+(i%3)*cs);
  const ok=cells.every(x=>x>=0&&x<9);
+ const bands=groups=>groups.every((a,i)=>groups.slice(i+1).every(b=>
+   Math.max(...a)<Math.min(...b)||Math.max(...b)<Math.min(...a)));
+ const rows=[cells.slice(0,3),cells.slice(3)];
+ const cols=[0,1,2].map(j=>[cells[j],cells[j+3]]);
+ const writable=ok&&new Set(cells).size===6&&(bands(rows)||bands(cols));
+ for(let i=0;i<6;i++)add('view2_nonoverlap_index',[9,base,2,3,rs,cs,Math.floor(i/3),i%3],writable?cells[i]:-1);
  for(let i=0;i<6;i++)add('view2_read_index',[9,base,2,3,rs,cs,Math.floor(i/3),i%3],ok?cells[i]:-1);
 }
+for(const [args,want] of [
+ [[1,0,1,1,0,0,0,0],0],[[4,3,1,4,0,-1,0,3],0],[[4,0,4,1,1,0,3,0],3],
+ [[4,0,4,1,0,0,2,0],-1],[[4,0,1,4,0,0,0,1],-1],
+ [[8,0,2,3,3,2,0,0],-1], // injective but interleaved
+ [[6,0,2,3,1,2,1,2],5],[[6,5,2,3,-3,-1,1,1],1]
+])add('view2_nonoverlap_index',args,want);
 for(const args of [[9,0,0,2,1,1,0,0],[9,0,2,2,1,1,0,2],[9,0,2,2,1,1,-1,0],
  [9,0,cap,cap,cap,cap,0,0],[9,0,1,1,-9223372036854775808n,1,0,0],
  [9,0,1,1,1,9223372036854775807n,0,0]])add('view2_read_index',args,-1);
 try{
  for(let i=0;i<layouts.length;i+=48)await execute(fixture(layout,layouts.slice(i,i+48)),42);
  for(const [before,after,expr,want] of [
+  ['rs > dc &&','rs >= dc &&','view2_nonoverlap_index(5,0,2,3,2,1,0,0)',-1n],
   ['origin + dr + dc >= length','origin + dr + dc > length','view2_read_index(4,0,2,2,2,2,0,0)',-1n],
   ['plane * rows','plane * cols','dense3_offset(2,3,4,8,192,1,1,1)',136n],
   ['count * width >','count + width >','dense3_bytes(1,1,268435456,8)',-1n]
@@ -114,5 +127,5 @@ try{
  const wrongCapacity=source.replace('if length * width neq capacity then return -1; fi','');
  assert.notEqual(wrongCapacity,source);
  await execute(fixture(wrongCapacity,[['dense2_byte_offset(2, 3, 6, 8, 7, 1, 2)',-1n]]),7);
- console.log('ATTO_DENSE2_LAYOUT_PASS mode='+mode+' checks='+(cases.length+layouts.length)+' executions='+executions+' mutants=6');
+ console.log('ATTO_DENSE2_LAYOUT_PASS mode='+mode+' checks='+(cases.length+layouts.length)+' executions='+executions+' mutants=7');
 }finally{rmSync(work,{recursive:true,force:true});}

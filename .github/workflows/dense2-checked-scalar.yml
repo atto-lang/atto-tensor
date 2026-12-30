@@ -97,4 +97,4 @@ jobs:
           test "$actual" = "$(printf 'unsat\nunsat\nsat')"
           view="$(z3 -smt2 proofs/view2_read.smt2)"
           printf '%s\n' "$view"
-          test "$view" = "$(printf 'unsat\nsat\nunsat\nsat')"
+          test "$view" = "$(printf 'unsat\nsat\nunsat\nsat\nunsat')"

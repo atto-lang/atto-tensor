@@ -40,3 +40,19 @@
 (assert (and (= s 0) (> i 0) (= (at i j) (at 0 j))))
 (check-sat)
 (pop)
+; For integral index differences, any nonzero difference is at least one.
+; The following covers the two non-singleton axes. Singleton axes drop out.
+(push)
+(declare-const di Real)
+(declare-const dj Real)
+(assert (and (>= m 1) (>= n 1) (distinct s 0) (distinct t 0)))
+(assert (and (<= (- m) di m) (<= (- n) dj n)
+             (or (= di 0) (>= di 1) (<= di (- 1)))
+             (or (= dj 0) (>= dj 1) (<= dj (- 1)))
+             (or (distinct di 0) (distinct dj 0))))
+(define-fun apart ((a Real) (b Real)) Bool
+  (or (and (> a b) (> a (- b))) (and (< a b) (< a (- b)))))
+(assert (or (apart s (* n t)) (apart t (* m s))))
+(assert (= (+ (* di s) (* dj t)) 0))
+(check-sat)
+(pop)
