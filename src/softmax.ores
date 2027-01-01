@@ -35,17 +35,17 @@ define module Softmax as
     let int step = 1024;
     while step != 0 do
       val int candidate = n + step;
-      if Integer.toFloatExact(candidate) <= nearest then
+      if Integer.to_float_exact(candidate) <= nearest then
         n = candidate;
       fi
       step = step >>> 1;
     done
-    val float float_n = Integer.toFloatExact(n);
+    val float float_n = Integer.to_float_exact(n);
     // The high part has enough trailing zero bits for n * high to be exact.
     val float r = (x + float_n * 0.6931471803691238) + float_n * 1.9082149292705877e-10;
     let float exp_r = 1.0;
     for int k = 18; k > 0; k-- do
-      exp_r = 1.0 + (r * exp_r / Integer.toFloatExact(k));
+      exp_r = 1.0 + (r * exp_r / Integer.to_float_exact(k));
     done
     if n > 1022 then
       // Use a normal scale factor, with a single rounding into the subnormal range.

@@ -69,7 +69,7 @@ define module Attention as
   // square-root iteration from 2 has converged to f64 after six steps.
   fnc inverse_sqrt_depth(int depth): float {
     // A nonempty tensor has depth bounded by the JVM list length.
-    let float normalized = Integer.toFloatExact(depth);
+    let float normalized = Integer.to_float_exact(depth);
     let float inverse_scale = 1.0;
     while normalized >= 4.0 do
       normalized = normalized * 0.25;
