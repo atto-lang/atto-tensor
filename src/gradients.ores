@@ -36,7 +36,7 @@ define module TensorGradients as
       val int target_axis = axis - (upstream_rank - target_rank);
       let int target_extent = 1;
       if target_axis >= 0; do
-        target_extent = target_shape[target_axis];
+        set target_extent <- target_shape[target_axis];
       fi
       val int original = upstream_shape[axis];
       if target_extent != original && target_extent != 1; do
@@ -60,14 +60,14 @@ define module TensorGradients as
     for int axis = up_rank - 1; axis >= 0; axis-- do
       val int dim = upstream_shape[axis];
       val int coordinate = Integer.rem(remaining, dim);
-      remaining = num.checked_div(remaining, dim).unwrap();
+      set remaining <- num.checked_div(remaining, dim).unwrap();
       val int out_axis = axis - (up_rank - target_rank);
       if out_axis >= 0; do
         val int output_dim = target_shape[out_axis];
         if output_dim != 1; do
-          index = index + coordinate * stride;
+          set index <- index + coordinate * stride;
         fi
-        stride = stride * output_dim;
+        set stride <- stride * output_dim;
       fi
     done
     return index;

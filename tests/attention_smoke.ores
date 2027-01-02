@@ -23,7 +23,7 @@ fnc attention_loss(
   ).is_ok());
   let float total = 0.0;
   for int i = 0; i < output.size; i++ do
-    total = total + output[i] * upstream.values[i];
+    set total <- total + output[i] * upstream.values[i];
   done
   return total;
 }
@@ -56,17 +56,17 @@ fnc check_vjp(bool causal): void {
     let float original = 0.0;
     let float gradient = 0.0;
     if coordinate < 8 then
-      original = query.values[coordinate];
+      set original <- query.values[coordinate];
       query.values[coordinate] = original + epsilon;
-      gradient = query_gradient[coordinate];
+      set gradient <- query_gradient[coordinate];
     elif coordinate < 16 then
-      original = key.values[coordinate - 8];
+      set original <- key.values[coordinate - 8];
       key.values[coordinate - 8] = original + epsilon;
-      gradient = key_gradient[coordinate - 8];
+      set gradient <- key_gradient[coordinate - 8];
     else
-      original = value.values[coordinate - 16];
+      set original <- value.values[coordinate - 16];
       value.values[coordinate - 16] = original + epsilon;
-      gradient = value_gradient[coordinate - 16];
+      set gradient <- value_gradient[coordinate - 16];
     fi
     val float plus = attention_loss(
       rt borrow query, rt borrow key, rt borrow value, rt borrow upstream, causal,

@@ -72,12 +72,12 @@ define module Attention as
     let float normalized = Integer.to_float_exact(depth);
     let float inverse_scale = 1.0;
     while normalized >= 4.0 do
-      normalized = normalized * 0.25;
-      inverse_scale = inverse_scale * 0.5;
+      set normalized <- normalized * 0.25;
+      set inverse_scale <- inverse_scale * 0.5;
     done
     let float root = 2.0;
     for int i = 0; i < 6; i++ do
-      root = 0.5 * (root + normalized / root);
+      set root <- 0.5 * (root + normalized / root);
     done
     return inverse_scale / root;
   }
@@ -105,8 +105,8 @@ define module Attention as
             val float product = (query.values[q_base + d] * scale) * key.values[k_base + d];
             val float term = product - compensation;
             val float next = dot + term;
-            compensation = (next - dot) - term;
-            dot = next;
+            set compensation <- (next - dot) - term;
+            set dot <- next;
           done
           if (dot - dot) != 0.0 then
             return Err("attention produced a nonfinite score");
@@ -114,15 +114,15 @@ define module Attention as
         fi
         scores[score_base + k] = dot;
       done
-      query_in_batch = query_in_batch + 1;
+      set query_in_batch <- query_in_batch + 1;
       if query_in_batch == shape.queries then
-        query_in_batch = 0;
-        key_batch = key_batch + key_batch_length;
+        set query_in_batch <- 0;
+        set key_batch <- key_batch + key_batch_length;
       fi
     done
     let int causal_query_count = 0;
     if causal then
-      causal_query_count = shape.queries;
+      set causal_query_count <- shape.queries;
     fi
     return Softmax.normalize_attention_scores_f64(rt mut borrow scores, shape.keys, causal_query_count);
   }
@@ -140,9 +140,9 @@ define module Attention as
       if scores[score_base + k] != 0.0 then
         val float value = values[value_base + k * channels];
         if value > scale then
-          scale = value;
+          set scale <- value;
         elif -value > scale then
-          scale = -value;
+          set scale <- -value;
         fi
       fi
     done
@@ -157,8 +157,8 @@ define module Attention as
       if weight != 0.0 then
         val float term = weight * (values[value_base + k * channels] / scale) - compensation;
         val float next = sum + term;
-        compensation = (next - sum) - term;
-        sum = next;
+        set compensation <- (next - sum) - term;
+        set sum <- next;
       fi
     done
     // A weighted average is in [-scale, scale]. Correct tiny roundoff
@@ -216,10 +216,10 @@ define module Attention as
           rt borrow value.values, value_batch + channel, shape.channels
         );
       done
-      query_in_batch = query_in_batch + 1;
+      set query_in_batch <- query_in_batch + 1;
       if query_in_batch == shape.queries then
-        query_in_batch = 0;
-        value_batch = value_batch + value_batch_length;
+        set query_in_batch <- 0;
+        set value_batch <- value_batch + value_batch_length;
       fi
     done
     for int i = 0; i < output.size; i++ do
@@ -246,17 +246,17 @@ define module Attention as
       let float d_probability = 0.0;
       if probabilities[score_base + k] != 0.0 then
         for int v = 0; v < shape.channels; v++ do
-          d_probability = d_probability + upstream.values[upstream_base + v] * value.values[value_batch + k * shape.channels + v];
+          set d_probability <- d_probability + upstream.values[upstream_base + v] * value.values[value_batch + k * shape.channels + v];
         done
         if (d_probability - d_probability) != 0.0 then
           return Err("nonfinite attention probability gradient");
         fi
         if d_probability > scale then
-          scale = d_probability;
-          anchor = d_probability;
+          set scale <- d_probability;
+          set anchor <- d_probability;
         elif -d_probability > scale then
-          scale = -d_probability;
-          anchor = d_probability;
+          set scale <- -d_probability;
+          set anchor <- d_probability;
         fi
       fi
       score_gradients[score_base + k] = d_probability;
@@ -271,8 +271,8 @@ define module Attention as
       val int i = score_base + k;
       val float term = probabilities[i] * ((score_gradients[i] / scale) - center) - compensation;
       val float next = dot + term;
-      compensation = (next - dot) - term;
-      dot = next;
+      set compensation <- (next - dot) - term;
+      set dot <- next;
     done
     for int k = 0; k < shape.keys; k++ do
       val int i = score_base + k;
@@ -337,11 +337,11 @@ define module Attention as
           done
         fi
       done
-      query_in_batch = query_in_batch + 1;
+      set query_in_batch <- query_in_batch + 1;
       if query_in_batch == shape.queries then
-        query_in_batch = 0;
-        key_batch = key_batch + key_batch_length;
-        value_batch = value_batch + value_batch_length;
+        set query_in_batch <- 0;
+        set key_batch <- key_batch + key_batch_length;
+        set value_batch <- value_batch + value_batch_length;
       fi
     done
     return Ok(true);
