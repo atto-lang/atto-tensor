@@ -1,0 +1,16 @@
+import module arena from alloc.arena;
+
+// Carve a zeroed region out of a caller-provided Array<float>. The
+// caller owns the append cursor. Both cursor and result count elements.
+// Return -1 on invalid shape or insufficient space, before any write.
+// This does not grow the array or issue a physical allocator receipt.
+pub fnc fp64_reserve_zeroed(mut Array<float> backing, int used, int rows, int cols): int {
+  if used < 0 || used > backing.size || backing.size > 268435455 do return -1; fi
+  if rows < 0 || rows > 2147483647 || cols < 0 || cols > 2147483647 do return -1; fi
+  val int count = rows * cols;
+  if count > backing.size - used do return -1; fi
+  val int next = used + count;
+  if arena.advance(used * 8, backing.size * 8, count * 8, 8) neq next * 8 do return -1; fi
+  for (let int i = used; i < next; set i <- i + 1) { backing[i] = 0.0; }
+  return next;
+}

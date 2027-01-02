@@ -1,0 +1,23 @@
+// Seed 3, with the last column of the input fixed to 1 for hidden biases.
+pub fnc main(): int {
+  val Array<float> x = [-1.0, -1.0, 1.0, -1.0, 1.0, 1.0, 1.0, -1.0, 1.0, 1.0, 1.0, 1.0];
+  val Array<float> targets = [0.0, 1.0, 1.0, 0.0];
+  val Array<float> w = [
+    -0.3125, 0.25, 0.125, 0.25, 0.0, 0.375, -0.25, -0.3125,
+    0.0, -0.125, -0.125, -0.375, 0.1875, -0.375, -0.25, -0.125,
+    0.3125, 0.3125, -0.5, 0.25, 0.1875, -0.1875, 0.0625, -0.0625
+  ];
+  val Array<float> v = [-0.1875, 0.0625, 0.25, 0.375, 0.375, 0.4375, -0.4375, -0.0625];
+  val Array<float> bias = [-0.25];
+  val history = zeros(268);
+  if !train_xor(x, targets, borrow! w, borrow! v, borrow! bias, borrow! history) do return 1; fi
+  let float error = 0.0;
+  for (let int i = 0; i < 4; set i <- i + 1) {
+    val float y = history[264 + i];
+    if (y >= 0.5) neq (targets[i] eq 1.0) do return 2; fi
+    val float diff = y - targets[i];
+    set error <- error + diff * diff;
+  }
+  if error < 0.02 do return 42; fi
+  return 3;
+}

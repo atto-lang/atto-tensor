@@ -147,6 +147,43 @@ pub fnc main(): int {
   if dest[0] neq 17.0 do return 8; fi
   return 42;
 }`,42);
+  // Keep alloc.arena out of the borrowed-only product and pullback guests.
+  const arena=readFileSync('src/fp64_arena.atto','utf8');
+  run(arena+`
+pub fnc main(): int {
+  val Array<float> cells = [91.0, -1.0, -1.0, -1.0, -1.0, 92.0];
+  if fp64_reserve_zeroed(borrow! cells, 1, 2, 2) neq 5 do return 1; fi
+  for (let int i = 1; i < 5; set i <- i + 1) {
+    if cells[i] neq 0.0 do return 2; fi
+  }
+  if cells[0] neq 91.0 || cells[5] neq 92.0 do return 3; fi
+  if fp64_reserve_zeroed(borrow! cells, 5, 1, 2) neq -1 do return 4; fi
+  if fp64_reserve_zeroed(borrow! cells, 6, 0, 1) neq 6 do return 5; fi
+  if fp64_reserve_zeroed(borrow! cells, 0, 0, -1) neq -1 do return 6; fi
+  if fp64_reserve_zeroed(borrow! cells, 0, 2147483647, 2147483647) neq -1 do return 7; fi
+  if fp64_reserve_zeroed(borrow! cells, -1, 1, 1) neq -1 do return 8; fi
+  if cells[0] neq 91.0 || cells[5] neq 92.0 do return 9; fi
+  if fp64_reserve_zeroed(borrow! cells, 5, 1, 1) neq 6 || cells[5] neq 0.0 do return 10; fi
+  return 42;
+}`,42);
+  run(kernel+`
+pub fnc main(): int {
+  val Array<float> a = [-1.0, 1.0, 2.0];
+  val Array<float> b = [-2.0, 3.0, 4.0, 91.0, 5.0, 6.0, -3.0];
+  val Array<float> c = [90.0, 0.0, 0.0, 91.0, 0.0, 0.0, 92.0];
+  if !fp64_matmul_view_into(2,2,2,a,1,0,false,b,1,3,false,borrow! c,1,3) do return 1; fi
+  if c[1] neq 13.0 || c[2] neq 16.0 || c[4] neq 13.0 || c[5] neq 16.0 do return 2; fi
+  if fp64_matmul_view_into(2,2,2,a,1,0,false,b,1,3,false,borrow! c,1,0) do return 3; fi
+  if fp64_matmul_view_into(2,2,2,a,1,0,false,b,1,3,false,borrow! c,1,1) do return 4; fi
+  if fp64_matmul_view_into(2,2,2,a,1,0,false,b,1,3,false,borrow! c,3,3) do return 5; fi
+  if fp64_matmul_view_into(2,2,2,a,1,0,false,b,1,5,true,borrow! c,1,3) do return 6; fi
+  if fp64_view_fits(2,1,1,9223372036854775807,7,false) do return 7; fi
+  if fp64_view_fits(2,1,-1,1,7,false) || fp64_view_fits(2,1,1,-1,7,false) do return 8; fi
+  if c[0] neq 90.0 || c[3] neq 91.0 || c[6] neq 92.0 do return 9; fi
+  if c[1] neq 13.0 || c[2] neq 16.0 || c[4] neq 13.0 || c[5] neq 16.0 do return 10; fi
+  return 42;
+}`,42);
+  run(kernel+'\n'+model+'\n'+readFileSync('examples/xor_main.atto','utf8'),42);
   matrices();
   for(const seed of [3,31]){
     const source=training(seed);
@@ -167,7 +204,7 @@ pub fnc main(): int {
     ['E_BORROW','val Array<float> a = [1.0]; val Array<float> b = [2.0]; val Array<float> c = [3.0]; if fp64_matmul_vjp_into(1,1,1,a,b,a,borrow! c,borrow! c) do return 1; fi'],
     ['E_MOVED','let a = [1.0]; let b = a; if a[0] eq b[0] do return 1; fi']
   ])run(kernel+'\npub fnc main(): int { '+body+' return 42; }',code);
-  assert.equal(executed,71);
+  assert.equal(executed,74);
   assert.equal(rejected,3);
-  console.log('FP64_DENSE_WASM_PASS products=64 pullbacks=64 seeds=2 gradients=264 updates=264 predictions=8 mutants=4 ownership_rejections=3');
+  console.log('FP64_DENSE_WASM_PASS guests=74 arena=1 views=1 standalone=1 products=64 pullbacks=64 seeds=2 gradients=264 updates=264 predictions=8 mutants=4 ownership_rejections=3');
 }finally{rmSync(dir,{recursive:true,force:true});}

@@ -9,29 +9,61 @@ pub fnc fp64_matrix_fits(int rows, int cols, int length, int budget): bool {
   return fp64_storage.fp64_storage_fits(length, budget);
 }
 
+// Row-strided view within an existing owner. A zero read stride repeats
+// one row. Writable rows cannot overlap. The subtraction is evaluated
+// only after validating the starting cell. The product fits signed i64.
+pub fnc fp64_view_fits(int rows, int cols, int start, int stride, int length, bool writable): bool {
+  if rows < 0 || rows > 2147483647 || cols < 0 || cols > 2147483647 do return false; fi
+  if start < 0 || start > length || stride < 0 || stride > 2147483647 do return false; fi
+  if !fp64_storage.fp64_storage_fits(length, 2147483647) do return false; fi
+  if rows eq 0 || cols eq 0 do return true; fi
+  if rows > 1 && stride < cols && (writable || stride neq 0) do return false; fi
+  return (rows - 1) * stride + cols <= length - start;
+}
+
+fnc fp64_input_fits(int rows, int cols, int start, int stride, int length, bool transpose): bool {
+  if transpose do return fp64_view_fits(cols, rows, start, stride, length, false); fi
+  return fp64_view_fits(rows, cols, start, stride, length, false);
+}
+
 // C[m,n] = op(A)[m,k] * op(B)[k,n]. The flags describe the two
 // borrowed row-major inputs. The mutable output must be disjoint.
 // Failure leaves all cells untouched. An empty reduction writes +0.
+pub fnc fp64_matmul_view_into(int m, int k, int n,
+    Array<float> a, int a_start, int a_stride, bool transpose_a,
+    Array<float> b, int b_start, int b_stride, bool transpose_b,
+    mut Array<float> c, int c_start, int c_stride): bool {
+  if !fp64_input_fits(m, k, a_start, a_stride, a.size, transpose_a) do return false; fi
+  if !fp64_input_fits(k, n, b_start, b_stride, b.size, transpose_b) do return false; fi
+  if !fp64_view_fits(m, n, c_start, c_stride, c.size, true) do return false; fi
+  if m eq 0 || n eq 0 do return true; fi
+  for (let int i = 0; i < m; set i <- i + 1) {
+    for (let int j = 0; j < n; set j <- j + 1) {
+      let float total = 0.0;
+      for (let int p = 0; p < k; set p <- p + 1) {
+        let int left = a_start + i * a_stride + p;
+        let int right = b_start + p * b_stride + j;
+        if transpose_a do set left <- a_start + p * a_stride + i; fi
+        if transpose_b do set right <- b_start + j * b_stride + p; fi
+        set total <- total + a[left] * b[right];
+      }
+      c[c_start + i * c_stride + j] = total;
+    }
+  }
+  return true;
+}
+
+// Compact storage requires exact sizes, even if a prefix would fit.
 pub fnc fp64_matmul_into(int m, int k, int n, Array<float> a, bool transpose_a,
                          Array<float> b, bool transpose_b, mut Array<float> c): bool {
   if !fp64_matrix_fits(m, k, a.size, 2147483647) do return false; fi
   if !fp64_matrix_fits(k, n, b.size, 2147483647) do return false; fi
   if !fp64_matrix_fits(m, n, c.size, 2147483647) do return false; fi
-  if c.size eq 0 do return true; fi
-  for (let int i = 0; i < m; set i <- i + 1) {
-    for (let int j = 0; j < n; set j <- j + 1) {
-      let float total = 0.0;
-      for (let int p = 0; p < k; set p <- p + 1) {
-        let int left = i * k + p;
-        let int right = p * n + j;
-        if transpose_a do set left <- p * m + i; fi
-        if transpose_b do set right <- j * k + p; fi
-        set total <- total + a[left] * b[right];
-      }
-      c[i * n + j] = total;
-    }
-  }
-  return true;
+  let int sa = k;
+  let int sb = n;
+  if transpose_a do set sa <- m; fi
+  if transpose_b do set sb <- k; fi
+  return fp64_matmul_view_into(m, k, n, a, 0, sa, transpose_a, b, 0, sb, transpose_b, borrow! c, 0, n);
 }
 
 // Pullback of C = A * B. Check both destinations before the first write.

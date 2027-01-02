@@ -1,10 +1,10 @@
 name: FP64 dense forward and backward guests
 on:
   pull_request:
-    paths: ['src/fp64_dense.atto', 'examples/xor_sgd.atto', 'tests/fp64-dense.mjs', '.github/workflows/fp64-dense.yml']
+    paths: ['examples/xor_main.atto', 'src/fp64_arena.atto', 'src/fp64_dense.atto', 'examples/xor_sgd.atto', 'tests/fp64-dense.mjs', '.github/workflows/fp64-dense.yml']
   push:
     branches: [main]
-    paths: ['src/fp64_dense.atto', 'examples/xor_sgd.atto', 'tests/fp64-dense.mjs', '.github/workflows/fp64-dense.yml']
+    paths: ['examples/xor_main.atto', 'src/fp64_arena.atto', 'src/fp64_dense.atto', 'examples/xor_sgd.atto', 'tests/fp64-dense.mjs', '.github/workflows/fp64-dense.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,10 +27,10 @@ jobs:
           git init "$RUNNER_TEMP/compiler"
           (
             cd "$RUNNER_TEMP/compiler"
-            git -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-source.rs.git faddec58d276a52b59b33fa114e3e47710ea3b60
+            git -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-source.rs.git 530e6ded1869224456852a08d9862200078673e0
             git checkout --detach FETCH_HEAD
-            test "$(git rev-parse HEAD)" = faddec58d276a52b59b33fa114e3e47710ea3b60
-            test "$(git rev-parse 'HEAD^{tree}')" = 0840fa1f1eb8d49ca8c5c6462524957f4dde250c
+            test "$(git rev-parse HEAD)" = 530e6ded1869224456852a08d9862200078673e0
+            test "$(git rev-parse 'HEAD^{tree}')" = e8ed6c931a3d16dbbb0ae164bd52cefb2f741b54
             cargo build --locked --bin attoc
           )
           node tests/fp64-dense.mjs "$RUNNER_TEMP/compiler/target/debug/attoc"
