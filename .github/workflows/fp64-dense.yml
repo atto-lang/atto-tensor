@@ -1,15 +1,15 @@
 name: FP64 dense forward and backward guests
 on:
   pull_request:
-    paths: ['examples/xor_main.atto', 'src/fp64_arena.atto', 'src/fp64_dense.atto', 'examples/xor_sgd.atto', 'tests/fp64-dense.mjs', '.github/workflows/fp64-dense.yml']
+    paths: ["examples/xor_main.atto","src/fp64_arena.atto","src/fp64_dense.atto","examples/xor_sgd.atto","tests/fp64-dense.mjs","tests/fp64-guest.mjs",".github/workflows/fp64-dense.yml"]
   push:
     branches: [main]
-    paths: ['examples/xor_main.atto', 'src/fp64_arena.atto', 'src/fp64_dense.atto', 'examples/xor_sgd.atto', 'tests/fp64-dense.mjs', '.github/workflows/fp64-dense.yml']
+    paths: ["examples/xor_main.atto","src/fp64_arena.atto","src/fp64_dense.atto","examples/xor_sgd.atto","tests/fp64-dense.mjs","tests/fp64-guest.mjs",".github/workflows/fp64-dense.yml"]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  wasm:
+  guest:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -21,16 +21,24 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - name: Build pinned compiler and run matrix and neural network tests
+      - name: Verify pinned dependencies and execute compiled guests
         run: |
           set -euo pipefail
-          git init "$RUNNER_TEMP/compiler"
-          (
-            cd "$RUNNER_TEMP/compiler"
-            git -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-source.rs.git 530e6ded1869224456852a08d9862200078673e0
-            git checkout --detach FETCH_HEAD
-            test "$(git rev-parse HEAD)" = 530e6ded1869224456852a08d9862200078673e0
-            test "$(git rev-parse 'HEAD^{tree}')" = e8ed6c931a3d16dbbb0ae164bd52cefb2f741b54
-            cargo build --locked --bin attoc
-          )
-          node tests/fp64-dense.mjs "$RUNNER_TEMP/compiler/target/debug/attoc"
+          source_dir="$PWD"
+          cd "$RUNNER_TEMP"
+          fetch_tree(){
+            git init "$1"
+            git -C "$1" -c credential.helper= fetch --no-tags --depth=1 "https://github.com/atto-lang/atto-$1.git" "$2"
+            git -C "$1" checkout --detach FETCH_HEAD
+            test "$(git -C "$1" rev-parse HEAD)" = "$2"
+            test "$(git -C "$1" rev-parse 'HEAD^{tree}')" = "$3"
+            git -C "$1" log -1 --format='%H %T'
+          }
+          fetch_tree source.rs a7e22230fd8578b5c8839e6e414c00593e9a0b9a e158b6464ffff9e33678f45da932ee97633abd36
+          fetch_tree source.llvm 1dd0f913988a15bba78e624ac378706f255227be 7130aebb034f6703170a7af34227fb8aff4fd829
+          (cd source.rs && cargo build --locked --offline --bin attoc)
+          bash source.llvm/array-aot/build.sh source.rs "$RUNNER_TEMP/atto-llvm-array"
+          cd "$source_dir"
+          node tests/fp64-dense.mjs "$RUNNER_TEMP/source.rs/target/debug/attoc" wasm
+          node tests/fp64-dense.mjs "$RUNNER_TEMP/source.rs/target/debug/attoc" esm
+          node tests/fp64-dense.mjs "$RUNNER_TEMP/atto-llvm-array" llvm

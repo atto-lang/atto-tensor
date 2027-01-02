@@ -35,5 +35,21 @@ to compare both seeds to the independent reference.
   within an existing buffer. The caller supplies storage and tracks the
   cursor. The helper does not obtain a heap, grow the buffer or manage frees.
 - The application creates its own working arrays. No `std` unit is needed.
-  These tests cover hosted Wasm. A freestanding target still needs its own
-  storage provider. This is explicit reverse-mode code for a fixed model.
+  The fixed model has an explicit reverse pass. Freestanding targets
+  require their own storage provider.
+
+## Hosted test targets
+
+Run the same generated Atto programs through the three emitters pinned in
+the FP64 workflow. The LLVM array driver uses the Rust checked frontend.
+The JavaScript target is the module emitted by attoc. Each test checks
+the gradients, weight updates, returned parameters and predictions.
+
+```sh
+node tests/fp64-dense.mjs /path/to/attoc wasm
+node tests/fp64-dense.mjs /path/to/attoc esm
+node tests/fp64-dense.mjs /path/to/atto-llvm-array llvm
+```
+
+The LLVM tests compile each emitted IR file with Clang at both -O0 and
+-O2, calling the entry twice per executable to check per-call isolation.
