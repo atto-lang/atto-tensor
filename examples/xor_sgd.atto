@@ -1,0 +1,65 @@
+// Hosted training example. The application owns the working arrays.
+// The kernels use only their callers' buffers. All shapes are fixed here.
+fnc zeros(int length): Array<float> {
+  val Array<float> cells = new Array<float>();
+  for (let int i = 0; i < length; set i <- i + 1) { cells.add(0.0); }
+  return cells;
+}
+
+fnc sgd_step(mut Array<float> w, Array<float> gradient, float rate): void {
+  for (let int i = 0; i < w.size; set i <- i + 1) {
+    w[i] = w[i] - rate * gradient[i];
+  }
+}
+
+// Rows of x are [x0, x1, 1]. The third row of w contains the hidden biases.
+// History holds the gradients and new weights for four epochs, followed
+// by four predictions. It is output only and never feeds an update.
+pub fnc train_xor(Array<float> x, Array<float> target, mut Array<float> w,
+                  mut Array<float> v, mut Array<float> bias, mut Array<float> history): bool {
+  if x.size neq 12 || target.size neq 4 || w.size neq 24 || v.size neq 8 do return false; fi
+  if bias.size neq 1 || history.size neq 268 do return false; fi
+  val z = zeros(32);
+  val h = zeros(32);
+  val out = zeros(4);
+  val dh = zeros(32);
+  val dv = zeros(8);
+  val dw = zeros(24);
+  val db = zeros(1);
+  for (let int epoch = 0; epoch <= 4; set epoch <- epoch + 1) {
+    if !fp64_matmul_into(4, 3, 8, x, false, w, false, borrow! z) do return false; fi
+    for (let int i = 0; i < 32; set i <- i + 1) { h[i] = z[i] * z[i]; }
+    if !fp64_matmul_into(4, 8, 1, h, false, v, false, borrow! out) do return false; fi
+    db[0] = 0.0;
+    for (let int i = 0; i < 4; set i <- i + 1) {
+      val float prediction = out[i] + bias[0];
+      if epoch eq 4 do
+        history[264 + i] = prediction;
+      else
+        out[i] = 0.5 * (prediction - target[i]);
+        db[0] = db[0] + out[i];
+      fi
+    }
+    if epoch eq 4 do return true; fi
+
+    if !fp64_matmul_vjp_into(4, 8, 1, h, v, out, borrow! dh, borrow! dv) do return false; fi
+    for (let int i = 0; i < 32; set i <- i + 1) { dh[i] = dh[i] * (2.0 * z[i]); }
+    if !fp64_matmul_into(3, 4, 8, x, true, dh, false, borrow! dw) do return false; fi
+    sgd_step(borrow! w, dw, 0.125);
+    sgd_step(borrow! v, dv, 0.125);
+    sgd_step(borrow! bias, db, 0.125);
+
+    val int base = epoch * 66;
+    for (let int i = 0; i < 24; set i <- i + 1) {
+      history[base + i] = dw[i];
+      history[base + 33 + i] = w[i];
+    }
+    for (let int i = 0; i < 8; set i <- i + 1) {
+      history[base + 24 + i] = dv[i];
+      history[base + 57 + i] = v[i];
+    }
+    history[base + 32] = db[0];
+    history[base + 65] = bias[0];
+  }
+  return false;
+}

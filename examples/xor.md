@@ -1,0 +1,39 @@
+# Training XOR in Atto
+
+The example uses two inputs, eight squared hidden units, one output and 33
+trainable parameters. A column of ones supplies the hidden biases.
+The training loop does four full-batch SGD updates at a rate of 0.125.
+The reverse pass calls the matrix-product pullback, differentiates the
+square and computes the first layer's weight gradient. The input samples
+are constants. No host code computes the updates.
+
+Build the three source fragments as one compilation unit from the repository
+root using the Rust browser compiler pinned in the FP64 workflow.
+
+```sh
+cat src/fp64_dense.atto examples/xor_sgd.atto examples/xor_main.atto > /tmp/train.atto
+attoc /tmp/train.atto -o /tmp/train.wasm
+node -e 'const m = new WebAssembly.Module(require("fs").readFileSync("/tmp/train.wasm")); console.log(new WebAssembly.Instance(m).exports.main())'
+```
+
+The Atto entry returns 42 when all four predictions classify correctly
+and mean squared error is below 0.005. The first 264 history cells contain
+the gradients and updated parameters in epoch order. The last four hold
+the final predictions. Run `node tests/fp64-dense.mjs /path/to/attoc`
+to compare both seeds to the independent reference.
+
+## Storage and limits
+
+- The matrix kernels import `core.fp64_storage`. They borrow the inputs
+  and write only within a disjoint caller-owned destination. A shape
+  failure returns false before the first write. Compact inputs require
+  exact lengths. Physical storage is limited to 2,147,483,647 bytes.
+- Row offsets and strides count elements, before optional transposition.
+  A zero input stride broadcasts a row. Writable rows may never overlap.
+  Zero inner dimensions yield positive zero. Empty outputs perform no writes.
+- The separate `src/fp64_arena.atto` imports `alloc.arena` for placement
+  within an existing buffer. The caller supplies storage and tracks the
+  cursor. The helper does not obtain a heap, grow the buffer or manage frees.
+- The application creates its own working arrays. No `std` unit is needed.
+  These tests cover hosted Wasm. A freestanding target still needs its own
+  storage provider. This is explicit reverse-mode code for a fixed model.
