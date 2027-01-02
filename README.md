@@ -18,6 +18,50 @@ Tensor shapes, data layouts, numerical operations, and ownership-aware memory co
 - Document input types, error behavior, shape and memory ownership requirements as applicable.
 - Distinguish CPU execution, SIMD, GPU offload, and other target-specific capabilities.
 
+## Native Atto tensors on LLVM
+
+[The native module](src/native/tensor.atto) uses the nominal frontend's
+`Array<double>` type. Put the module in your Atto package and import it
+with `import module tensor from "./tensor.atto";`. The
+[executable checks](src/native/check.atto) show how to pass caller-owned
+output arrays with `borrow!`. The browser compiler's `Array<float>`
+implementation below remains available separately.
+
+Run the native tests with the [LLVM checkout used for verification](https://github.com/atto-lang/atto-source.llvm/tree/78806afc2016b9ec77df51cc9ca31ce82f89bae3)
+and Clang 23 on PATH. Set `CC` to the Clang executable if necessary.
+
+```sh
+LLVM_ROOT=../atto-source.llvm
+cargo build --manifest-path "$LLVM_ROOT/nominal-compiler/Cargo.toml" --bin atto-llvm
+mkdir -p target
+sh "$LLVM_ROOT/scripts/compile-nominal-aot.sh" \
+  "$LLVM_ROOT/nominal-compiler/target/debug/atto-llvm" src/native/check.atto target/check
+test "$(target/check)" = 0
+```
+
+All numerical operations execute in Atto. The compiler's launcher prints
+the integer returned by the tests. Zero means success. Add `SANITIZE=1`
+before the compile command for a sanitizer build.
+
+- Compact matrices are row-major. A row vector is 1 × n, a column is
+  n × 1 and a scalar is 1 × 1. Inputs and output must use disjoint storage
+  for writes. Shape mismatches return false before writing. `fits` bounds
+  descriptors to signed 32-bit extents and byte counts. Actual allocations
+  are also subject to the native runtime's smaller array limits.
+- `zeros` allocates one flat array. `uniform` fills an existing array from
+  an explicit seed in 1…2147483646 using multiplier 48271 and modulus
+  2147483647. Pass a finite nonnegative radius.
+- `matmul` accepts transpose flags and logical m, k, n. `csr_matmul`
+  multiplies a compressed sparse row matrix by a dense one. Duplicate
+  entries accumulate. A zero-length inner dimension gives zero.
+- `add`, `sub` and `mul` expand singleton axes in either operand.
+  `sum` returns one number. `sum_to` reduces expanded axes to a given
+  input shape for gradient accumulation.
+- `relu`, `sigmoid`, `tanh` and row-wise `softmax` expect finite input.
+  The exponential approximation rounds exp(−x) to zero above x = 40.
+  Softmax subtracts the row maximum first. No probability is guaranteed
+  strictly positive. These are CPU kernels with ordinary FP64 rounding.
+
 ## CPU tensor kernels
 
 Import the `TensorF64` class and `TensorOps` module from `src/tensor.ores` for

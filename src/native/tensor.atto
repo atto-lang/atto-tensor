@@ -1,0 +1,196 @@
+// Native nominal LLVM spelling of the compact FP64 kernels.
+// A vector is 1 x n or n x 1. Shapes and storage are validated separately.
+define module tensor as
+    pub fnc fits(int rows, int cols, int length): bool {
+        if rows < 0 || rows > 2147483647 || cols < 0 || cols > 2147483647 { return false; }
+        return rows * cols eq length && length <= 268435455;
+    }
+
+    pub fnc zeros(int count): Array<double> {
+        if count < 0 || count > 268435455 { panic! Error("tensor size out of range"); }
+        val data = new Array<double>();
+        for (let i = 0; i < count; i++) { data.add(0.0); }
+        return data;
+    }
+
+    // Park-Miller with explicit seed. Every value is in (-radius, radius).
+    pub fnc uniform(int seed, double radius, mut Array<double> out): bool {
+        if seed <= 0 || seed >= 2147483647 || radius < 0.0 || radius - radius != 0.0 { return false; }
+        let int state = seed;
+        for (let i = 0; i < out.size; i++) {
+            state = Integer.rem(state * 48271, 2147483647);
+            out.set(i, (2.0 * (state / 2147483647) - 1.0) * radius);
+        }
+        return true;
+    }
+
+    // Compute C[m,n] = op(A)[m,k] * op(B)[k,n]. No transpose allocation.
+    pub fnc matmul(int m, int k, int n, Array<double> a, bool transpose_a,
+                   Array<double> b, bool transpose_b, mut Array<double> out): bool {
+        if !fits(m, k, a.size) || !fits(k, n, b.size) || !fits(m, n, out.size) { return false; }
+        if out.size eq 0 { return true; }
+        for (let row = 0; row < m; row++) {
+            for (let col = 0; col < n; col++) {
+                let double total = 0.0;
+                for (let p = 0; p < k; p++) {
+                    let int ai = row * k + p;
+                    let int bi = p * n + col;
+                    if transpose_a { ai = p * m + row; }
+                    if transpose_b { bi = col * k + p; }
+                    total = total + a[ai] * b[bi];
+                }
+                out.set(row * n + col, total);
+            }
+        }
+        return true;
+    }
+
+    // Broadcasting is symmetric, including a singleton against a zero axis.
+    fnc extent(int a, int b): int {
+        if a eq b || b eq 1 { return a; }
+        if a eq 1 { return b; }
+        return -1;
+    }
+
+    fnc zip(int ar, int ac, Array<double> a, int br, int bc, Array<double> b,
+            int op, mut Array<double> out): bool {
+        if !fits(ar, ac, a.size) || !fits(br, bc, b.size) { return false; }
+        val rows = extent(ar, br);
+        val cols = extent(ac, bc);
+        if !fits(rows, cols, out.size) { return false; }
+        if out.size eq 0 { return true; }
+        for (let i = 0; i < rows; i++) {
+            for (let j = 0; j < cols; j++) {
+                val x = a[(ar eq 1 ? 0 : i * ac) + (ac eq 1 ? 0 : j)];
+                val y = b[(br eq 1 ? 0 : i * bc) + (bc eq 1 ? 0 : j)];
+                let double z = x + y;
+                if op eq 1 { z = x - y; }
+                if op eq 2 { z = x * y; }
+                out.set(i * cols + j, z);
+            }
+        }
+        return true;
+    }
+
+    pub fnc add(int ar, int ac, Array<double> a, int br, int bc, Array<double> b, mut Array<double> out): bool {
+        return zip(ar, ac, a, br, bc, b, 0, borrow! out);
+    }
+
+    pub fnc sub(int ar, int ac, Array<double> a, int br, int bc, Array<double> b, mut Array<double> out): bool {
+        return zip(ar, ac, a, br, bc, b, 1, borrow! out);
+    }
+
+    pub fnc mul(int ar, int ac, Array<double> a, int br, int bc, Array<double> b, mut Array<double> out): bool {
+        return zip(ar, ac, a, br, bc, b, 2, borrow! out);
+    }
+
+    pub fnc sum(Array<double> x): double {
+        let double value = 0.0;
+        for (let i = 0; i < x.size; i++) { value = value + x[i]; }
+        return value;
+    }
+
+    // Reduce a broadcast result to either input shape, including scalars.
+    pub fnc sum_to(int rows, int cols, Array<double> x, int r, int c, mut Array<double> out): bool {
+        if !fits(rows, cols, x.size) || !fits(r, c, out.size) { return false; }
+        if extent(rows, r) != rows || extent(cols, c) != cols { return false; }
+        for (let i = 0; i < out.size; i++) { out.set(i, 0.0); }
+        if x.size eq 0 { return true; }
+        for (let i = 0; i < rows; i++) {
+            for (let j = 0; j < cols; j++) {
+                val at = (r eq 1 ? 0 : i * c) + (c eq 1 ? 0 : j);
+                out.set(at, out[at] + x[i * cols + j]);
+            }
+        }
+        return true;
+    }
+
+    pub fnc relu(Array<double> x, mut Array<double> out): bool {
+        if x.size != out.size { return false; }
+        for (let i = 0; i < x.size; i++) {
+            out.set(i, x[i] < 0.0 ? 0.0 : x[i]);
+        }
+        return true;
+    }
+
+    // exp(-x) for x >= 0. Reduce the argument to [0, 0.157], evaluate
+    // the order-12 Taylor polynomial and undo the eight halvings.
+    fnc decay(double x): double {
+        if x > 40.0 { return 0.0; }
+        val u = x / 256.0;
+        let double value = 1.0;
+        for (let i = 0; i < 12; i++) {
+            value = 1.0 - u * value / (12 - i);
+        }
+        for (let j = 0; j < 8; j++) { value = value * value; }
+        return value;
+    }
+
+    pub fnc sigmoid(Array<double> x, mut Array<double> out): bool {
+        if x.size != out.size { return false; }
+        for (let i = 0; i < x.size; i++) {
+            val v = x[i];
+            val d = decay(v < 0.0 ? 0.0 - v : v);
+            out.set(i, v < 0.0 ? d / (1.0 + d) : 1.0 / (1.0 + d));
+        }
+        return true;
+    }
+
+    pub fnc tanh(Array<double> x, mut Array<double> out): bool {
+        if x.size != out.size { return false; }
+        for (let i = 0; i < x.size; i++) {
+            val v = x[i];
+            val d = decay(v < 0.0 ? -2.0 * v : 2.0 * v);
+            val y = (1.0 - d) / (1.0 + d);
+            out.set(i, v < 0.0 ? 0.0 - y : y);
+        }
+        return true;
+    }
+
+    pub fnc softmax(int rows, int cols, Array<double> x, mut Array<double> out): bool {
+        if !fits(rows, cols, x.size) || cols eq 0 || x.size != out.size { return false; }
+        for (let row = 0; row < rows; row++) {
+            val base = row * cols;
+            let double peak = x[base];
+            for (let i = 1; i < cols; i++) {
+                if x[base + i] > peak { peak = x[base + i]; }
+            }
+            let double total = 0.0;
+            for (let j = 0; j < cols; j++) {
+                val v = decay(peak - x[base + j]);
+                total = total + v;
+                out.set(base + j, v);
+            }
+            for (let j = 0; j < cols; j++) {
+                out.set(base + j, out[base + j] / total);
+            }
+        }
+        return true;
+    }
+
+    // Compressed sparse row A[m,k] times dense B[k,n]. Duplicate column
+    // entries accumulate in stored order. Empty rows produce zero.
+    pub fnc csr_matmul(int m, int k, int n, Array<int> offsets, Array<int> columns,
+                       Array<double> values, Array<double> b, mut Array<double> out): bool {
+        if !fits(k, n, b.size) || !fits(m, n, out.size) { return false; }
+        if offsets.size != m + 1 || columns.size != values.size { return false; }
+        if offsets[0] != 0 || offsets[m] != values.size { return false; }
+        for (let i = 0; i < m; i++) {
+            if offsets[i] > offsets[i + 1] { return false; }
+        }
+        for (let i = 0; i < columns.size; i++) {
+            if columns[i] < 0 || columns[i] >= k { return false; }
+        }
+        if out.size eq 0 { return true; }
+        for (let i = 0; i < m; i++) {
+            for (let j = 0; j < n; j++) {
+                let double total = 0.0;
+                for (let p = offsets[i]; p < offsets[i + 1]; p++) {
+                    total = total + values[p] * b[columns[p] * n + j];
+                }
+                out.set(i * n + j, total);
+            }
+        }
+        return true;
+    }
+end

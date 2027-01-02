@@ -1,0 +1,83 @@
+import module tensor from "./tensor.atto";
+
+fnc near(double got, double expected): bool {
+    return got >= expected - 0.000000000001 && got <= expected + 0.000000000001;
+}
+
+fnc dense(): int {
+    val x = tensor.zeros(4);
+    x.set(0, 1.0); x.set(1, 2.0); x.set(2, 3.0); x.set(3, 4.0);
+    val y = tensor.zeros(4);
+    if !tensor.matmul(2, 2, 2, x, false, x, true, borrow! y) { return 1; }
+    if y[0] != 5.0 || y[1] != 11.0 || y[2] != 11.0 || y[3] != 25.0 { return 2; }
+    if tensor.matmul(2, 2, 3, x, true, x, false, borrow! y) || y[0] != 5.0 { return 3; }
+    val empty = tensor.zeros(0);
+    val unused = tensor.zeros(0);
+    if !tensor.matmul(2147483647, 0, 0, empty, true, empty, false, borrow! unused) { return 4; }
+    if !tensor.matmul(2, 0, 2, empty, false, empty, false, borrow! y) || tensor.sum(y) != 0.0 { return 5; }
+    if tensor.fits(-1, 0, 0) || tensor.fits(2147483647, 2147483647, 1) { return 6; }
+    if !tensor.uniform(302, 0.5, borrow! y) || !tensor.uniform(302, 0.5, borrow! x) { return 7; }
+    if !near(y[0], (14577842 / 2147483647) - 0.5) { return 8; }
+    for (let i = 0; i < 4; i++) {
+        if x[i] != y[i] || x[i] <= -0.5 || x[i] >= 0.5 { return 9; }
+    }
+    if tensor.uniform(0, 0.25, borrow! y) || y[0] != x[0] { return 10; }
+    return 0;
+}
+
+fnc shapes(): int {
+    val a = tensor.zeros(2);
+    a.set(0, 1.0); a.set(1, 2.0);
+    val b = tensor.zeros(3);
+    b.set(0, 3.0); b.set(1, 4.0); b.set(2, 5.0);
+    val dst = tensor.zeros(6);
+    if !tensor.add(2, 1, a, 1, 3, b, borrow! dst) || tensor.sum(dst) != 33.0 { return 11; }
+    if tensor.add(1, 2, a, 1, 3, b, borrow! dst) || tensor.sum(dst) != 33.0 { return 12; }
+    if !tensor.sub(1, 3, b, 2, 1, a, borrow! dst) || dst[2] != 4.0 || dst[3] != 1.0 { return 13; }
+    if !tensor.mul(2, 1, a, 1, 3, b, borrow! dst) || dst[4] != 8.0 { return 14; }
+    if !tensor.sum_to(2, 3, dst, 1, 3, borrow! b) || b[0] != 9.0 || b[2] != 15.0 { return 15; }
+    if !tensor.sum_to(2, 3, dst, 2, 1, borrow! a) || a[1] != 24.0 { return 16; }
+    if tensor.sum_to(2, 3, dst, 1, 2, borrow! a) || a[1] != 24.0 { return 17; }
+    val scalar = tensor.zeros(1);
+    if !tensor.sum_to(2, 3, dst, 1, 1, borrow! scalar) || scalar[0] != 36.0 { return 18; }
+    val result = tensor.zeros(3);
+    if !tensor.matmul(3, 2, 1, dst, true, a, false, borrow! result) || result[2] != 300.0 { return 19; }
+    return 0;
+}
+
+fnc nonlinear(): int {
+    val x = tensor.zeros(4);
+    val y = tensor.zeros(4);
+    x.set(0, -1.0); x.set(2, 1.0); x.set(3, 1000.0);
+    if !tensor.relu(x, borrow! y) || y[0] != 0.0 || y[2] != 1.0 { return 21; }
+    if !tensor.sigmoid(x, borrow! y) || !near(y[0], 0.2689414213699951) || y[1] != 0.5 || y[3] != 1.0 { return 22; }
+    if !tensor.tanh(x, borrow! y) || !near(y[2], 0.7615941559557649) || y[0] != 0.0 - y[2] { return 23; }
+    x.set(0, -1001.0); x.set(1, -1000.0); x.set(2, 1000.0);
+    if !tensor.softmax(2, 2, x, borrow! y) || !near(y[1], 0.7310585786300049) || y[2] != 0.5 { return 24; }
+    if !near(tensor.sum(y), 2.0) { return 25; }
+    return 0;
+}
+
+fnc sparse(): int {
+    val rows = Array.of(0, 2, 2, 3);
+    val cols = Array.of(0, 0, 1);
+    val weights = tensor.zeros(3);
+    weights.set(0, 1.0); weights.set(1, 2.0); weights.set(2, -2.0);
+    val x = tensor.zeros(4);
+    x.set(0, 1.0); x.set(1, 2.0); x.set(2, 3.0); x.set(3, 4.0);
+    val out = tensor.zeros(6);
+    if !tensor.csr_matmul(3, 2, 2, rows, cols, weights, x, borrow! out) { return 31; }
+    if out[0] != 3.0 || out[1] != 6.0 || out[2] != 0.0 || out[3] != 0.0 || out[4] != -6.0 || out[5] != -8.0 { return 32; }
+    cols.set(2, 2);
+    if tensor.csr_matmul(3, 2, 2, rows, cols, weights, x, borrow! out) || out[5] != -8.0 { return 33; }
+    cols.set(2, 1); rows.set(2, 1);
+    if tensor.csr_matmul(3, 2, 2, rows, cols, weights, x, borrow! out) || out[0] != 3.0 { return 34; }
+    return 0;
+}
+
+pub fnc main(): int {
+    val d = dense(); if d != 0 { return d; }
+    val s = shapes(); if s != 0 { return s; }
+    val n = nonlinear(); if n != 0 { return n; }
+    return sparse();
+}
