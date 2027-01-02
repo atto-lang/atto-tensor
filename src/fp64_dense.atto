@@ -1,0 +1,44 @@
+import module fp64_storage from core.fp64_storage;
+
+// Match dense2's signed 32-bit byte limit. The extents fit before we
+// multiply them, including for empty matrices. A budget never confers
+// ownership. Check the actual array length separately.
+pub fnc fp64_matrix_fits(int rows, int cols, int length, int budget): bool {
+  if rows < 0 || rows > 2147483647 || cols < 0 || cols > 2147483647 do return false; fi
+  if rows * cols neq length || budget > 2147483647 do return false; fi
+  return fp64_storage.fp64_storage_fits(length, budget);
+}
+
+// C[m,n] = op(A)[m,k] * op(B)[k,n]. The flags describe the two
+// borrowed row-major inputs. The mutable output must be disjoint.
+// Failure leaves all cells untouched. An empty reduction writes +0.
+pub fnc fp64_matmul_into(int m, int k, int n, Array<float> a, bool transpose_a,
+                         Array<float> b, bool transpose_b, mut Array<float> c): bool {
+  if !fp64_matrix_fits(m, k, a.size, 2147483647) do return false; fi
+  if !fp64_matrix_fits(k, n, b.size, 2147483647) do return false; fi
+  if !fp64_matrix_fits(m, n, c.size, 2147483647) do return false; fi
+  if c.size eq 0 do return true; fi
+  for (let int i = 0; i < m; set i <- i + 1) {
+    for (let int j = 0; j < n; set j <- j + 1) {
+      let float total = 0.0;
+      for (let int p = 0; p < k; set p <- p + 1) {
+        let int left = i * k + p;
+        let int right = p * n + j;
+        if transpose_a do set left <- p * m + i; fi
+        if transpose_b do set right <- j * k + p; fi
+        set total <- total + a[left] * b[right];
+      }
+      c[i * n + j] = total;
+    }
+  }
+  return true;
+}
+
+// Pullback of C = A * B. Check both destinations before the first write.
+// The two products use views of A and B without materializing a transpose.
+pub fnc fp64_matmul_vjp_into(int m, int k, int n, Array<float> a, Array<float> b,
+                             Array<float> dc, mut Array<float> da, mut Array<float> db): bool {
+  if da.size neq a.size || db.size neq b.size do return false; fi
+  if !fp64_matmul_into(m, n, k, dc, false, b, true, borrow! da) do return false; fi
+  return fp64_matmul_into(k, m, n, a, true, dc, false, borrow! db);
+}
