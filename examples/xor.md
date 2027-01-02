@@ -38,6 +38,24 @@ to compare both seeds to the independent reference.
   The fixed model has an explicit reverse pass. Freestanding targets
   require their own storage provider.
 
+## Compact tensor indexing
+
+The same borrowed kernels support runtime shapes and coordinates.
+`fp64_numel(shape)` counts FP64 cells. An empty shape describes one
+scalar. Any zero extent gives zero cells after all axes have been checked.
+As in the CPU descriptor reference, rank is limited to 32. Each extent is
+between 0 and 2147483647, with at most 268435455 cells overall.
+
+`fp64_row_major_index(shape, coords, length)` takes a zero-based coordinate
+per axis and requires the exact backing length. The rightmost coordinate
+changes fastest. Both functions return -1 for invalid input. Never use that
+sentinel as an address. A zero-cell tensor has no valid coordinates.
+
+`fp64_set_at(shape, coords, borrow! cells, value)` returns false without a
+write for an invalid address or a nonfinite value. It borrows existing
+storage exclusively. Counting, indexing and writing take linear time in
+the rank and use constant extra space.
+
 ## Hosted test targets
 
 Run the same generated Atto programs through the three emitters pinned in
