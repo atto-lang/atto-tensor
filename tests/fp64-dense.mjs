@@ -49,6 +49,73 @@ pub fnc main(): int {
   if fp64_matmul_into(1, 1, 2, a, false, b, false, borrow! dest) do return 6; fi
   if fp64_matmul_vjp_into(1, 1, 1, a, b, a, borrow! dest, borrow! empty) do return 7; fi
   if dest[0] neq 17.0 do return 8; fi
+
+  // Enumerate the real coordinates in row-major order. A sequential
+  // counter is independent of the kernel's multiply-add recurrence.
+  val Array<int> shape = [2,3,4];
+  val Array<int> coords = [0,0,0];
+  val Array<float> cube = ${array(range(24))};
+  if fp64_numel(shape) neq 24 do return 9; fi
+  let int expected_index = 0;
+  for (let int plane = 0; plane < shape[0]; set plane <- plane + 1) {
+    coords[0] = plane;
+    for (let int row = 0; row < shape[1]; set row <- row + 1) {
+      coords[1] = row;
+      for (let int col = 0; col < shape[2]; set col <- col + 1) {
+        coords[2] = col;
+        if fp64_row_major_index(shape, coords, cube.size) neq expected_index do return 10; fi
+        set expected_index <- expected_index + 1;
+      }
+    }
+  }
+  if expected_index neq 24 do return 11; fi
+  coords[1] = 1;
+  coords[2] = 2;
+  if !fp64_set_at(shape, coords, borrow! cube, -5.5) do return 12; fi
+  if cube[18] neq -5.5 do return 13; fi
+  // An out-of-range last coordinate would alias the next row.
+  coords[2] = 4;
+  if fp64_set_at(shape, coords, borrow! cube, 99.0) do return 14; fi
+  coords[2] = -1;
+  if fp64_set_at(shape, coords, borrow! cube, 99.0) do return 15; fi
+  coords[2] = 4294967296;
+  if fp64_set_at(shape, coords, borrow! cube, 99.0) do return 16; fi
+  coords[2] = 2;
+  val Array<int> short_rank = [1,1];
+  if fp64_set_at(shape, short_rank, borrow! cube, 99.0) do return 17; fi
+  if fp64_set_at(shape, coords, borrow! dest, 99.0) do return 18; fi
+  if fp64_row_major_index(shape, coords, 25) neq -1 do return 19; fi
+  let float large = 1.0;
+  for (let int power = 0; power < 1024; set power <- power + 1) { set large <- large * 2.0; }
+  if fp64_set_at(shape, coords, borrow! cube, large) do return 20; fi
+  if dest[0] neq 17.0 do return 21; fi
+  val Array<float> intact = ${array(range(24).map(i=>i===18?-5.5:i))};
+  for (let int cell = 0; cell < cube.size; set cell <- cell + 1) {
+    if cube[cell] neq intact[cell] do return 22; fi
+  }
+
+  val Array<int> scalar = [];
+  if fp64_numel(scalar) neq 1 || fp64_row_major_index(scalar, scalar, 1) neq 0 do return 23; fi
+  if !fp64_set_at(scalar, scalar, borrow! dest, 8.0) do return 24; fi
+  if dest[0] neq 8.0 do return 25; fi
+  val Array<int> edge = [2147483647,2147483647,0];
+  if fp64_numel(edge) neq 0 || fp64_row_major_index(edge, coords, 0) neq -1 do return 26; fi
+  if fp64_set_at(edge, coords, borrow! empty, 99.0) do return 27; fi
+  edge[0] = 0;
+  edge[2] = -1;
+  if fp64_numel(edge) neq -1 do return 28; fi
+  edge[2] = 9223372036854775807;
+  if fp64_numel(edge) neq -1 do return 29; fi
+  edge[0] = 2147483647;
+  edge[2] = 2147483647;
+  if fp64_numel(edge) neq -1 do return 30; fi
+  val Array<int> capacity_shape = [268435455];
+  if fp64_numel(capacity_shape) neq 268435455 do return 31; fi
+  capacity_shape[0] = 268435456;
+  if fp64_numel(capacity_shape) neq -1 do return 32; fi
+  val Array<int> max_rank = [${range(32).map(()=>1).join(',')}];
+  val Array<int> too_many = [${range(33).map(()=>1).join(',')}];
+  if fp64_numel(max_rank) neq 1 || fp64_numel(too_many) neq -1 do return 33; fi
   return 42;
 }`,42);
   // Keep alloc.arena out of the borrowed-only product and pullback guests.
@@ -110,5 +177,5 @@ pub fnc main(): int {
   ])run(kernel+'\npub fnc main(): int { '+body+' return 42; }',code);
   assert.equal(executed,74);
   assert.equal(rejected,3);
-  console.log('FP64_DENSE_'+target.toUpperCase()+'_PASS guests=74 arena=1 views=1 standalone=1 products=64 pullbacks=64 seeds=2 gradients=264 updates=264 predictions=8 mutants=4 ownership_rejections=3');
+  console.log('FP64_DENSE_'+target.toUpperCase()+'_PASS guests=74 rank3_offsets=24 arena=1 views=1 standalone=1 products=64 pullbacks=64 seeds=2 gradients=264 updates=264 predictions=8 mutants=4 ownership_rejections=3');
 }finally{cleanup();}

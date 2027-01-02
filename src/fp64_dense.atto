@@ -74,3 +74,47 @@ pub fnc fp64_matmul_vjp_into(int m, int k, int n, Array<float> a, Array<float> b
   if !fp64_matmul_into(m, n, k, dc, false, b, true, borrow! da) do return false; fi
   return fp64_matmul_into(k, m, n, a, true, dc, false, borrow! db);
 }
+
+// Compact CPU tensors use the 32-axis descriptor ABI. Rank zero is a
+// scalar. Validate every extent before treating a zero axis as empty.
+pub fnc fp64_numel(Array<int> shape): int {
+  if shape.size > 32 do return -1; fi
+  let bool empty_shape = false;
+  for (let int axis = 0; axis < shape.size; set axis <- axis + 1) {
+    val int extent = shape[axis];
+    if extent < 0 || extent > 2147483647 do return -1; fi
+    if extent eq 0 do set empty_shape <- true; fi
+  }
+  if empty_shape do return 0; fi
+  let int count = 1;
+  for (let int dim = 0; dim < shape.size; set dim <- dim + 1) {
+    // Each accepted prefix has at most 268435455 cells. Multiplying
+    // by an i32 extent fits i64 even when the next prefix is rejected.
+    set count <- count * shape[dim];
+    if !fp64_storage.fp64_storage_fits(count, 2147483647) do return -1; fi
+  }
+  return count;
+}
+
+// Return an element offset or -1. A valid compact backing has exactly
+// numel cells. Each partial index stays below its checked prefix product.
+pub fnc fp64_row_major_index(Array<int> shape, Array<int> coords, int length): int {
+  if shape.size neq coords.size do return -1; fi
+  val int count = fp64_numel(shape);
+  if count <= 0 || count neq length do return -1; fi
+  let int offset = 0;
+  for (let int axis = 0; axis < shape.size; set axis <- axis + 1) {
+    val int coord = coords[axis];
+    if coord < 0 || coord >= shape[axis] do return -1; fi
+    set offset <- offset * shape[axis] + coord;
+  }
+  return offset;
+}
+
+// A failed finite-value or address check leaves the whole buffer intact.
+pub fnc fp64_set_at(Array<int> shape, Array<int> coords, mut Array<float> cells, float value): bool {
+  val int offset = fp64_row_major_index(shape, coords, cells.size);
+  if offset < 0 || (value - value) neq 0.0 do return false; fi
+  cells[offset] = value;
+  return true;
+}
