@@ -5,15 +5,18 @@ import {join,resolve} from 'node:path';
 import {spawnSync} from 'node:child_process';
 
 const compiler=resolve(process.argv[2]);
+const target=process.argv[3]??'wasm';
+assert.ok(['wasm','esm','llvm'].includes(target));
+const ext={wasm:'wasm',esm:'mjs',llvm:'ll'}[target];
 const dir=mkdtempSync(join(tmpdir(),'atto-training-'));
 const kernel=readFileSync('src/fp64_dense.atto','utf8');
 const model=readFileSync('examples/xor_sgd.atto','utf8');
 let executed=0, rejected=0;
 function run(source,expected){
-  const file=join(dir,'case.atto'), out=join(dir,'case.wasm');
+  const file=join(dir,'case.atto'), out=join(dir,'case.'+ext);
   writeFileSync(file,source);
   rmSync(out,{force:true});
-  const p=spawnSync(compiler,[file,'-o',out],{encoding:'utf8',timeout:20000});
+  const p=spawnSync(compiler,[file,'-o',out,...(target==='esm'?['--emit=js']:[])],{encoding:'utf8',timeout:20000});
   assert.ifError(p.error);
   assert.equal(p.signal,null);
   if(typeof expected==='string'){
@@ -24,6 +27,52 @@ function run(source,expected){
     return;
   }
   assert.equal(p.status,0,p.stderr);
+  function invoke(cmd,args){
+    const child=spawnSync(cmd,args,{encoding:'utf8',timeout:30000});
+    assert.ifError(child.error);
+    assert.equal(child.signal,null);
+    assert.equal(child.status,0,child.stderr);
+    return child.stdout;
+  }
+  if(target==='esm'){
+    const runner=`
+      import {pathToFileURL} from 'node:url';
+      const {instantiate}=await import(pathToFileURL(process.argv[1]));
+      const guest=instantiate().exports;
+      console.log(String(guest.main()),guest.panic_code.value);
+    `;
+    assert.equal(invoke(process.execPath,['--input-type=module','-e',runner,out]),expected+' 0\n');
+    executed++;
+    return;
+  }
+  if(target==='llvm'){
+    const ir=readFileSync(out,'utf8');
+    assert.match(ir,/define i32 @atto_array_run\(/);
+    assert.match(ir,/store double /);
+    assert.doesNotMatch(ir,/\b(?:fast|contract|reassoc)\b/);
+    const driver=join(dir,'check.c'),exe=join(dir,'case');
+    writeFileSync(driver,`
+      #include <stdint.h>
+      #include <stdio.h>
+      #include <inttypes.h>
+      extern int32_t atto_array_run(int64_t, int64_t *);
+      int main(void) {
+        for (int i=0;i<2;i++) {
+          int64_t value=-1;
+          int32_t status=atto_array_run(1048576,&value);
+          printf("%" PRId32 " %" PRId64 "\\n",status,value);
+        }
+        return 0;
+      }
+    `);
+    for(const opt of ['-O0','-O2']){
+      rmSync(exe,{force:true});
+      invoke('clang',[opt,'-Wno-override-module','-ffp-contract=off',out,driver,'-o',exe]);
+      assert.equal(invoke(exe,[]),('0 '+expected+'\n').repeat(2));
+    }
+    executed++;
+    return;
+  }
   const mod=new WebAssembly.Module(readFileSync(out));
   assert.deepEqual(WebAssembly.Module.imports(mod),[]);
   const guest=new WebAssembly.Instance(mod,{}).exports;
@@ -206,5 +255,5 @@ pub fnc main(): int {
   ])run(kernel+'\npub fnc main(): int { '+body+' return 42; }',code);
   assert.equal(executed,74);
   assert.equal(rejected,3);
-  console.log('FP64_DENSE_WASM_PASS guests=74 arena=1 views=1 standalone=1 products=64 pullbacks=64 seeds=2 gradients=264 updates=264 predictions=8 mutants=4 ownership_rejections=3');
+  console.log('FP64_DENSE_'+target.toUpperCase()+'_PASS guests=74 arena=1 views=1 standalone=1 products=64 pullbacks=64 seeds=2 gradients=264 updates=264 predictions=8 mutants=4 ownership_rejections=3');
 }finally{rmSync(dir,{recursive:true,force:true});}
