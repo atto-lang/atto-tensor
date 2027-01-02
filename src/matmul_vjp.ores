@@ -84,7 +84,7 @@ define module MatmulVjp as
           if !finite_checked(next); do
             return Err("matmul VJP nonfinite left gradient");
           fi
-          gradient=next;
+          set gradient <- next;
         done
         left_scratch[(i*inner)+k]=gradient;
       done
@@ -100,7 +100,7 @@ define module MatmulVjp as
           if !finite_checked(next); do
             return Err("matmul VJP nonfinite right gradient");
           fi
-          gradient=next;
+          set gradient <- next;
         done
         right_scratch[(k*columns)+j]=gradient;
       done

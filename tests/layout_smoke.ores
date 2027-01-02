@@ -28,8 +28,8 @@ pub routine main(): void {
   let float forward_dot = 0.0;
   let float reverse_dot = 0.0;
   for int i = 0; i < 6; i++ do
-    forward_dot = forward_dot + columns[i] * cotangent[i];
-    reverse_dot = reverse_dot + records[i] * input_gradient[i];
+    set forward_dot <- forward_dot + columns[i] * cotangent[i];
+    set reverse_dot <- reverse_dot + records[i] * input_gradient[i];
   done
   Assert.equal_throws(forward_dot, 80.0);
   Assert.equal_throws(reverse_dot, forward_dot);

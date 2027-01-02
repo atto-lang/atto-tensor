@@ -45,7 +45,7 @@ define module Broadcast as
       fi
       let int expected = a;
       if a == 1; do
-        expected = b;
+        set expected <- b;
       fi
       if output_shape[axis] != expected; do
         return Err("incorrect output broadcast shape");
@@ -68,14 +68,14 @@ define module Broadcast as
     for int axis = out_rank - 1; axis >= 0; axis-- do
       val int extent = output_shape[axis];
       val int coordinate = Integer.rem(remaining, extent);
-      remaining = num.checked_div(remaining, extent).unwrap();
+      set remaining <- num.checked_div(remaining, extent).unwrap();
       val int input_axis = axis - (out_rank - in_rank);
       if input_axis >= 0; do
         val int input_extent = input_shape[input_axis];
         if input_extent != 1; do
-          input_offset = input_offset + coordinate * input_stride;
+          set input_offset <- input_offset + coordinate * input_stride;
         fi
-        input_stride = input_stride * input_extent;
+        set input_stride <- input_stride * input_extent;
       fi
     done
     return input_offset;

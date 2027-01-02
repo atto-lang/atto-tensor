@@ -82,7 +82,7 @@ define module MatmulBothVjp as
           if !matmul_vjp_finite(product); do
             return Err("nonfinite matmul left gradient product");
           fi
-          value = value + product;
+          set value <- value + product;
           if !matmul_vjp_finite(value); do
             return Err("nonfinite matmul left gradient sum");
           fi
@@ -101,7 +101,7 @@ define module MatmulBothVjp as
           if !matmul_vjp_finite(product); do
             return Err("nonfinite matmul right gradient product");
           fi
-          value = value + product;
+          set value <- value + product;
           if !matmul_vjp_finite(value); do
             return Err("nonfinite matmul right gradient sum");
           fi

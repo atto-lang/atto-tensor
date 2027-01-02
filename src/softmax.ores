@@ -10,10 +10,10 @@ define module Softmax as
     let float result = 1.0;
     while bits > 0 do
       if Integer.rem(bits, 2) != 0 then
-        result = result * weight;
+        set result <- result * weight;
       fi
-      bits = bits >>> 1;
-      weight = weight * weight;
+      set bits <- bits >>> 1;
+      set weight <- weight * weight;
     done
     return result;
   }
@@ -36,16 +36,16 @@ define module Softmax as
     while step != 0 do
       val int candidate = n + step;
       if Integer.to_float_exact(candidate) <= nearest then
-        n = candidate;
+        set n <- candidate;
       fi
-      step = step >>> 1;
+      set step <- step >>> 1;
     done
     val float float_n = Integer.to_float_exact(n);
     // The high part has enough trailing zero bits for n * high to be exact.
     val float r = (x + float_n * 0.6931471803691238) + float_n * 1.9082149292705877e-10;
     let float exp_r = 1.0;
     for int k = 18; k > 0; k-- do
-      exp_r = 1.0 + (r * exp_r / Integer.to_float_exact(k));
+      set exp_r <- 1.0 + (r * exp_r / Integer.to_float_exact(k));
     done
     if n > 1022 then
       // Use a normal scale factor, with a single rounding into the subnormal range.
@@ -63,16 +63,16 @@ define module Softmax as
     int causal_query_count
   ): void {
     let int query_index = 0;
-    for int start = 0; start < values.size; start = start + columns do
+    for int start = 0; start < values.size; set start <- start + columns do
       let int used = columns;
       if causal_query_count > 0 && query_index < columns then
-        used = query_index + 1;
+        set used <- query_index + 1;
       fi
       val int limit = start + used;
       let float maximum = values[start];
       for int i = start + 1; i < limit; i++ do
         if values[i] > maximum then
-          maximum = values[i];
+          set maximum <- values[i];
         fi
       done
 
@@ -83,8 +83,8 @@ define module Softmax as
         values[i] = weight;
         val float term = weight - compensation;
         val float next = total + term;
-        compensation = (next - total) - term;
-        total = next;
+        set compensation <- (next - total) - term;
+        set total <- next;
       done
       for int i = start; i < limit; i++ do
         values[i] = values[i] / total;
@@ -93,9 +93,9 @@ define module Softmax as
         values[i] = 0.0;
       done
       if causal_query_count > 0 then
-        query_index = query_index + 1;
+        set query_index <- query_index + 1;
         if query_index == causal_query_count then
-          query_index = 0;
+          set query_index <- 0;
         fi
       fi
     done
@@ -176,7 +176,7 @@ define module Softmax as
     // dx = p * (dy - dot(p, dy)). Scaling dy before both operations keeps
     // large finite adjoints from overflowing the row dot or subtraction.
     val int columns = logits.shape[logits.shape.size - 1];
-    for int start = 0; start < scratch.size; start = start + columns do
+    for int start = 0; start < scratch.size; set start <- start + columns do
       val int limit = start + columns;
       let float scale = 0.0;
       let float anchor = 0.0;
@@ -184,11 +184,11 @@ define module Softmax as
         if scratch[i] != 0.0 then
           val float value = upstream.values[i];
           if value > scale then
-            scale = value;
-            anchor = value;
+            set scale <- value;
+            set anchor <- value;
           elif -value > scale then
-            scale = -value;
-            anchor = value;
+            set scale <- -value;
+            set anchor <- value;
           fi
         fi
       done
@@ -206,8 +206,8 @@ define module Softmax as
           if scratch[i] != 0.0 then
             val float term = scratch[i] * ((upstream.values[i] / scale) - center) - compensation;
             val float next = dot + term;
-            compensation = (next - dot) - term;
-            dot = next;
+            set compensation <- (next - dot) - term;
+            set dot <- next;
           fi
         done
         for int i = start; i < limit; i++ do

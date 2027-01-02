@@ -26,7 +26,7 @@ define module TensorOps as
     let int rank = 0;
     for int dimension_offset = 0; dimension_offset < shape.size; dimension_offset++ do
       val int dimension = shape[dimension_offset];
-      rank = rank + 1;
+      set rank <- rank + 1;
       if rank > 32; do
         return Err("tensor rank exceeds 32");
       fi
@@ -34,7 +34,7 @@ define module TensorOps as
         return Err("negative tensor dimension");
       fi
       if dimension == 0; do
-        zero_dimension = true;
+        set zero_dimension <- true;
       fi
     done
     if zero_dimension; do
@@ -51,7 +51,7 @@ define module TensorOps as
       if next.is_none(); do
         return Err("tensor shape exceeds backing storage");
       fi
-      product = next.unwrap();
+      set product <- next.unwrap();
       if product > storage_length; do
         return Err("tensor shape exceeds backing storage");
       fi
@@ -89,7 +89,7 @@ define module TensorOps as
       if dimension != second[i]; do
         return false;
       fi
-      i = i + 1;
+      set i <- i + 1;
     done
     return true;
   }
@@ -163,7 +163,7 @@ define module TensorOps as
     let float result = 0.0;
     for int value_offset = 0; value_offset < source.values.size; value_offset++ do
       val float value = source.values[value_offset];
-      result = result + value;
+      set result <- result + value;
       if !finite_f64(result); do
         return Err("nonfinite sum result");
       fi
@@ -217,7 +217,7 @@ define module TensorOps as
       for int column = 0; column < cols; column++ do
         let float candidate = 0.0;
         for int k = 0; k < inner; k++ do
-          candidate = candidate + (
+          set candidate <- candidate + (
             left.values[(row * inner) + k] * right.values[(k * cols) + column]
           );
           if !finite_f64(candidate); do
@@ -230,7 +230,7 @@ define module TensorOps as
       for int column = 0; column < cols; column++ do
         let float accumulator = 0.0;
         for int k = 0; k < inner; k++ do
-          accumulator = accumulator + (
+          set accumulator <- accumulator + (
             left.values[(row * inner) + k] * right.values[(k * cols) + column]
           );
         done
